@@ -1,0 +1,50 @@
+name: Publish MeshCore Web
+
+on:
+  schedule:
+    - cron: "0 0 * * *"      # every day at 00:00 UTC
+  workflow_dispatch:         # allow manual runs
+
+concurrency:
+  group: publish-meshcore
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Your Docker Hub repo (e.g., rgregg/meshcore-web). Store it as a secret to keep it flexible.
+  DOCKER_REPO: ${{ secrets.DOCKER_REPO }}
+  # Build all requested platforms (includes 32-bit x86)
+  PLATFORMS: linux/amd64,linux/arm64,linux/386
+  # In CI we don't rely on a local file; we check Docker Hub tags instead.
+  SKIP_LOCAL_STATE: "1"
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Set up QEMU (emulation for cross-arch builds)
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Run watcher (build & push only if new tag)
+        run: |
+          python3 watch_meshcore.py
